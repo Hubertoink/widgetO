@@ -28,6 +28,7 @@ namespace Jugendhaus {
     internal sealed class Settings {
         public int? X, Y;
         public bool Locked = true;
+        public bool SetBackground;
     }
 
     internal sealed class Widget : Form {
@@ -35,11 +36,12 @@ namespace Jugendhaus {
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunName = "Jugendhaus Hochstaett Events";
         private readonly Settings settings;
-        private readonly EventCard card = new EventCard { Dock = DockStyle.Fill };
+        private readonly EventCard card = new EventCard();
         private readonly NotifyIcon tray = new NotifyIcon();
         private readonly ContextMenuStrip cardMenu = new ContextMenuStrip();
         private readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
         private readonly Icon calendarIcon;
+        private readonly DesktopVisibility desktopVisibility;
         private string feedError = "";
         private bool exitRequested;
         private readonly CancellationTokenSource stop = new CancellationTokenSource();
@@ -64,6 +66,7 @@ namespace Jugendhaus {
             Location = new Point(settings.X ?? area.Right - Width - 20, settings.Y ?? area.Bottom - Height - 20);
             FitToScreen();
             Controls.Add(card);
+            card.LiftChanged += (_, __) => PositionCard();
             card.ActionClicked += async (_, __) => {
                 if (current == null) await RefreshFeed();
                 else if (current.End > Calendar.Now && Feed.Allowed(current.Url, "/event/")) {
@@ -82,6 +85,7 @@ namespace Jugendhaus {
             tray.ContextMenuStrip = trayMenu;
             tray.DoubleClick += (_, __) => ShowCard();
             tray.Visible = true;
+            desktopVisibility = new DesktopVisibility(this);
             Shown += async (_, __) => await Start();
             rotate.Tick += (_, __) => Render(true);
             reload.Tick += async (_, __) => await RefreshFeed();
@@ -100,6 +104,14 @@ namespace Jugendhaus {
         }
 
         protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams {
+            get {
+                var parameters = base.CreateParams;
+                parameters.ExStyle |= 0x80; // WS_EX_TOOLWINDOW
+                return parameters;
+            }
+        }
 
         private static Size SizeForDpi(float dpi) =>
             new Size((int)Math.Round(424 * dpi / 96d), (int)Math.Round(390 * dpi / 96d));
@@ -121,11 +133,16 @@ namespace Jugendhaus {
 
         private void SetFrame() {
             FormBorderStyle = settings.Locked ? FormBorderStyle.None : FormBorderStyle.FixedToolWindow;
-            ClientSize = cardSize;
-            // Keep the native window and the card's rounded background aligned.
+            ClientSize = new Size(cardSize.Width, cardSize.Height + (int)Math.Round(5 * cardSize.Height / 390f));
+            card.Size = cardSize;
+            PositionCard();
+        }
+
+        private void PositionCard() {
+            card.Top = ClientSize.Height - card.Height - card.Lift;
             var oldRegion = Region;
             if (settings.Locked) {
-                using (var path = EventCard.Rounded(0, 0, Width, Height, 40f * Width / 424))
+                using (var path = EventCard.Rounded(0, card.Top, card.Width, card.Height, 40f * card.Width / 424))
                     Region = new Region(path);
             } else Region = null;
             oldRegion?.Dispose();
@@ -167,6 +184,7 @@ namespace Jugendhaus {
             Render(false);
             rotate.Start();
             reload.Start();
+            if (settings.SetBackground) ApplyBackground();
             await RefreshFeed();
         }
 
@@ -219,6 +237,25 @@ namespace Jugendhaus {
                 return key?.GetValue(RunName) as string == "\"" + Application.ExecutablePath + "\"";
         }
 
+        private void ApplyBackground() {
+            try { DesktopBackground.Ensure(Folder); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                ex is System.Runtime.InteropServices.COMException || ex is System.Security.SecurityException) {
+                tray.ShowBalloonTip(5000, "Hintergrund konnte nicht gesetzt werden", ex.Message, ToolTipIcon.Warning);
+            }
+        }
+
+        private void ToggleBackground() {
+            settings.SetBackground = !settings.SetBackground;
+            try { Save("position.json", settings); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException) {
+                settings.SetBackground = !settings.SetBackground;
+                MessageBox.Show(this, ex.Message, "Hintergrundeinstellung konnte nicht gespeichert werden");
+                return;
+            }
+            if (settings.SetBackground) ApplyBackground();
+        }
+
         private void ConfigureMenu(ContextMenuStrip menu, bool forTray) {
             if (forTray) menu.Items.Add("Kachel anzeigen", null, (_, __) => ShowCard());
             var fix = new ToolStripMenuItem("Position fixieren") { Checked = settings.Locked };
@@ -234,6 +271,9 @@ namespace Jugendhaus {
                 } catch (Exception ex) { MessageBox.Show("Autostart konnte nicht geändert werden.\n" + ex.Message, "Jugendhaus-Events"); }
             };
             menu.Items.Add(startup);
+            var background = new ToolStripMenuItem("Setze Hintergrund");
+            background.Click += (_, __) => ToggleBackground();
+            menu.Items.Add(background);
             var update = menu.Items.Add("Jetzt aktualisieren", null, async (_, __) => await RefreshFeed());
             var details = menu.Items.Add("Fehlerdetails anzeigen", null, (_, __) => MessageBox.Show(this, feedError, "Kalenderabruf"));
             if (forTray) {
@@ -242,6 +282,7 @@ namespace Jugendhaus {
             }
             menu.Opening += (_, __) => {
                 fix.Checked = settings.Locked;
+                background.Checked = settings.SetBackground;
                 try { startup.Checked = Autostart(); startup.Enabled = true; }
                 catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException) {
                     startup.Enabled = false;
@@ -253,6 +294,7 @@ namespace Jugendhaus {
 
         protected override void Dispose(bool disposing) {
             if (disposing && !IsDisposed) {
+                desktopVisibility?.Dispose();
                 tray.Visible = false;
                 tray.Dispose();
                 trayMenu.Dispose();

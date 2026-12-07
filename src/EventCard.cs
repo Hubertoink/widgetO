@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -15,8 +16,9 @@ namespace Jugendhaus {
         private readonly PillButton action;
         private readonly Timer animation = new Timer { Interval = 16 };
         private readonly Stopwatch animationClock = new Stopwatch();
-        private float hover, hoverFrom, hoverTarget;
-        private Bitmap content;
+        private float hover, hoverFrom, hoverTarget, shine, shineFrom;
+        private float peopleY;
+        private Bitmap content, backdrop, frosted;
         private readonly Bitmap logo;
         private readonly CardFont regular = new CardFont("Poppins-Regular.ttf", FontStyle.Regular);
         private readonly CardFont medium = new CardFont("Poppins-SemiBold.ttf", FontStyle.Bold);
@@ -25,6 +27,8 @@ namespace Jugendhaus {
         private string imageData, title = "Veranstaltungen werden geladen …", detail = "", notice = "";
         private Event item;
         internal event EventHandler ActionClicked;
+        internal event EventHandler LiftChanged;
+        internal int Lift => (int)Math.Round(5 * hover * Height / 390f);
 
         public EventCard() {
             DoubleBuffered = true;
@@ -39,16 +43,18 @@ namespace Jugendhaus {
             MouseLeave += (_, __) => UpdateHover();
             animation.Tick += (_, __) => {
                 UpdateHover();
-                if (hover == hoverTarget) {
+                if (hover == hoverTarget && shine == hoverTarget) {
                     if (hover == 0) animation.Stop();
                     return;
                 }
-                float t = Math.Min(1f, (float)animationClock.Elapsed.TotalMilliseconds / 300f);
-                hover = hoverFrom + (hoverTarget - hoverFrom) * t * t * (3 - 2 * t);
+                float elapsed = (float)animationClock.Elapsed.TotalMilliseconds;
+                int previousLift = Lift;
+                hover = Ease(hoverFrom, hoverTarget, elapsed / 300f);
+                shine = Ease(shineFrom, hoverTarget, elapsed / 500f);
+                if (Lift != previousLift) LiftChanged?.Invoke(this, EventArgs.Empty);
                 PositionButton();
                 Invalidate(true);
-                if (t >= 1) {
-                    hover = hoverTarget;
+                if (shine == hoverTarget && hover == hoverTarget) {
                     if (hover == 0) animation.Stop();
                     else animation.Interval = 80;
                 }
@@ -57,6 +63,9 @@ namespace Jugendhaus {
             AccessibleRole = AccessibleRole.Pane;
             AccessibleName = title;
         }
+
+        private static float Ease(float from, float to, float t) =>
+            t >= 1 ? to : from + (to - from) * t * t * (3 - 2 * t);
 
         public void Present(Event value, string heading, string body, string status, string button) {
             item = value;
@@ -82,14 +91,18 @@ namespace Jugendhaus {
             ClearContent();
             action.Text = button;
             action.Visible = !string.IsNullOrEmpty(button);
-            Invalidate();
+            Invalidate(true);
         }
 
         private void UpdateHover() {
             if (IsDisposed || Disposing) return;
-            float target = ClientRectangle.Contains(PointToClient(Cursor.Position)) ? 1f : 0f;
+            // Include the resting footprint so a stationary pointer at the bottom cannot retrigger the lift.
+            var hit = ClientRectangle;
+            hit.Height += Lift;
+            float target = hit.Contains(PointToClient(Cursor.Position)) ? 1f : 0f;
             if (target == hoverTarget) return;
             hoverFrom = hover;
+            shineFrom = shine;
             hoverTarget = target;
             animation.Interval = 16;
             animationClock.Restart();
@@ -99,6 +112,10 @@ namespace Jugendhaus {
         private void ClearContent() {
             content?.Dispose();
             content = null;
+            backdrop?.Dispose();
+            backdrop = null;
+            frosted?.Dispose();
+            frosted = null;
         }
 
         protected override void OnResize(EventArgs e) {
@@ -112,8 +129,8 @@ namespace Jugendhaus {
             if (action == null || Width < 10 || Height < 10) return;
             float scale = Width / 424f;
             int side = (int)Math.Round(26 * scale);
-            action.SetBounds(side, Height - (int)Math.Round((59 + 2 * hover) * scale),
-                Width - 2 * side, (int)Math.Round(38 * scale));
+            action.SetBounds(side, Height - (int)Math.Round((66 + 2 * hover) * Height / 390f),
+                Width - 2 * side, (int)Math.Round(44 * Height / 390f));
         }
 
         internal static GraphicsPath Rounded(float x, float y, float w, float h, float diameter) {
@@ -130,35 +147,54 @@ namespace Jugendhaus {
         protected override void OnPaint(PaintEventArgs e) {
             base.OnPaint(e);
             var g = e.Graphics;
-            var state = g.Save();
-            try {
-                g.ScaleTransform(Width / 424f, Height / 390f);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                if (photo != null) {
-                    float scale = Math.Max(424f / photo.Width, 390f / photo.Height);
-                    var w = photo.Width * scale; var h = photo.Height * scale;
-                    g.DrawImage(photo, (424-w)/2, (390-h)/2, w, h);
-                } else g.DrawImage(logo, new Rectangle(192, 46, 216, 109));
-                using (var shade = new LinearGradientBrush(new Rectangle(0,0,424,390),
-                    Color.FromArgb(110,25,17,29), Color.FromArgb(233,28,25,42), 90f))
-                    g.FillRectangle(shade, 0, 0, 424, 390);
-                using (var outline = Rounded(1,1,422,388,38))
-                using (var pen = new Pen(Color.FromArgb(213,171,54), 2)) {
-                    if (hover > 0) {
-                        using (var light = new SolidBrush(Color.FromArgb((int)(16 * hover), Color.White)))
-                            g.FillPath(light, outline);
-                    }
-                    g.DrawPath(pen,outline);
-                }
-            } finally { g.Restore(state); }
-
+            EnsureBackdrop();
+            g.DrawImageUnscaled(backdrop, 0, 0);
             if (content == null) content = Rasterize(ClientSize, layer => {
                 layer.ScaleTransform(Width / 424f, Height / 390f);
                 DrawContent(layer);
             });
-            g.DrawImageUnscaled(content, 0, -(int)Math.Round(2 * hover * Height / 390f));
+            g.DrawImageUnscaled(content, 0, 0);
+            var state = g.Save();
+            g.ScaleTransform(Width / 424f, Height / 390f);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            DrawPeople(g);
+            using (var outline = Rounded(1, 1, 422, 388, 38))
+            using (var pen = new Pen(Color.FromArgb((int)(190 * (1 - hover)),
+                item?.Highlight == true ? Color.FromArgb(255, 215, 64) : Color.SlateGray), 2))
+                g.DrawPath(pen, outline);
+            g.Restore(state);
+        }
+
+        private void EnsureBackdrop() {
+            if (backdrop != null) return;
+            backdrop = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(backdrop)) {
+                g.Clear(BackColor);
+                g.ScaleTransform(Width / 424f, Height / 390f);
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                if (photo != null) {
+                    float scale = Math.Max(424f / photo.Width, 390f / photo.Height);
+                    float w = photo.Width * scale, h = photo.Height * scale;
+                    g.DrawImage(photo, (424-w)/2, (390-h)/2, w, h);
+                } else g.DrawImage(logo, new Rectangle(192, 46, 216, 109));
+                var ink = Color.FromArgb(8, 14, 26);
+                using (var shade = new LinearGradientBrush(new Rectangle(0, 0, 424, 390), ink, ink, 90f)) {
+                    shade.InterpolationColors = new ColorBlend {
+                        Positions = new[] { 0f, .4f, .75f, 1f },
+                        Colors = new[] { Color.FromArgb(115, ink), Color.FromArgb(140, ink),
+                            Color.FromArgb(185, ink), Color.FromArgb(217, ink) }
+                    };
+                    g.FillRectangle(shade, 0, 0, 424, 390);
+                }
+            }
+            // Low-pass the composited photo once. Stretching this sample under the pill
+            // keeps the glass aligned to the actual photo at every DPI and hover position.
+            frosted = new Bitmap(30, 28);
+            using (var g = Graphics.FromImage(frosted)) {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(backdrop, new Rectangle(0, 0, frosted.Width, frosted.Height));
+            }
         }
 
         // Render glyph edges at twice the actual monitor resolution and resolve once per
@@ -195,12 +231,8 @@ namespace Jugendhaus {
                 float y = 44;
                 y += TextBlock(g, title, bold, 26, y, 372, 2, Color.White) + 10;
                 if (item != null) {
-                    float x = 26;
-                    foreach (var name in (item.Persons ?? Array.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).Take(5)) {
-                        if (x > 362) break;
-                        x += Badge(g, name, chip, x, y, 398-x, Color.FromArgb(235,13,12,15), Color.White) + 6;
-                    }
-                    if (x > 26) y += 34;
+                    peopleY = y;
+                    if (item.Persons?.Any(n => !string.IsNullOrWhiteSpace(n)) == true) y += 34;
                     using (var pen = new Pen(Color.WhiteSmoke, 1.5f)) {
                         g.DrawRectangle(pen, 28, y + 6, 14, 12);
                         g.DrawLine(pen, 28, y + 10, 42, y + 10);
@@ -220,16 +252,39 @@ namespace Jugendhaus {
             }
         }
 
+        private void DrawPeople(Graphics g) {
+            if (item?.Persons == null) return;
+            using (var font = medium.Font(12)) {
+                float x = 26, y = peopleY - 2 * hover;
+                for (int i = 0; i < Math.Min(item.Persons.Length, 5) && x <= 362; i++) {
+                    var name = item.Persons[i];
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    float w = Badge(g, name, font, x, y, 398-x, Color.Black, Color.White);
+                    if (hover > 0) {
+                        var hex = item.PersonColors?.ElementAtOrDefault(i);
+                        var accent = Color.Turquoise;
+                        if (hex?.Length == 7 && hex[0] == '#' && int.TryParse(hex.Substring(1),
+                            NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb))
+                            accent = Color.FromArgb(255, Color.FromArgb(rgb));
+                        int alpha = (int)(255 * hover);
+                        using (var path = Rounded(x+1, y+1, w-2, 22, 22))
+                        using (var rim = new LinearGradientBrush(path.GetBounds(), Color.FromArgb(alpha, accent),
+                            Color.FromArgb(alpha, 179, 136, 255), 45f))
+                        using (var pen = new Pen(rim, 1.5f)) g.DrawPath(pen, path);
+                    }
+                    x += w + 6;
+                }
+            }
+        }
+
         private sealed class PillButton : Button {
             private readonly EventCard card;
             private bool pressed;
 
             internal PillButton(EventCard card) {
                 this.card = card;
-                SetStyle(ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor |
+                SetStyle(ControlStyles.UserPaint | ControlStyles.Opaque |
                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-                BackColor = Color.Transparent;
-                UseVisualStyleBackColor = false;
                 FlatStyle = FlatStyle.Flat;
             }
 
@@ -247,35 +302,46 @@ namespace Jugendhaus {
 
             protected override void OnPaint(PaintEventArgs e) {
                 if (Width < 4 || Height < 4) return;
-                using (var layer = Rasterize(ClientSize, g => {
-                    g.ScaleTransform(Width / 372f, Height / 38f);
-                    // The stroke is centered on this inset path, including both end caps.
-                    using (var shape = Rounded(1, 1, 370, 36, 36))
-                    using (var fill = new SolidBrush(Color.FromArgb(pressed ? 88 : (int)(42 + 32 * card.hover), Color.White)))
-                    using (var edge = new Pen(Color.FromArgb((int)(140 + 70 * card.hover), Color.White), 1.25f))
-                    using (var font = card.medium.Font(15))
-                    using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) {
+                card.EnsureBackdrop();
+                var g = e.Graphics;
+                // Paint the opaque pixels behind the entire child window, including the corners.
+                g.DrawImageUnscaled(card.backdrop, -Left, -Top);
+                var state = g.Save();
+                g.ScaleTransform(Width / 372f, Height / 44f);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                using (var shape = Rounded(1, 1, 370, 42, 42)) {
+                    var clipped = g.Save();
+                    g.SetClip(shape);
+                    g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                    float sx = 372f / Width, sy = 44f / Height;
+                    g.DrawImage(card.frosted, -Left * sx, -Top * sy, card.Width * sx, card.Height * sy);
+                    using (var fill = new SolidBrush(Color.FromArgb(pressed ? 25 : 46, Color.White)))
                         g.FillPath(fill, shape);
-                        if (card.hover > 0 && card.hover < 1) {
-                            var band = new RectangleF(-150 + 525 * card.hover, 0, 144, 38);
-                            using (var shine = new LinearGradientBrush(band, Color.Transparent, Color.Transparent, 0f)) {
-                                shine.InterpolationColors = new ColorBlend {
-                                    Colors = new[] { Color.Transparent, Color.FromArgb(50, Color.White), Color.Transparent },
-                                    Positions = new[] { 0f, .5f, 1f }
-                                };
-                                g.SetClip(shape);
-                                g.FillRectangle(shine, band);
-                                g.ResetClip();
-                            }
+                    if (card.shine > 0 && card.shine < 1) {
+                        var band = new RectangleF(-372 + 744 * card.shine, 0, 372, 44);
+                        using (var gloss = new LinearGradientBrush(band, Color.Transparent, Color.Transparent, 0f)) {
+                            gloss.InterpolationColors = new ColorBlend {
+                                Positions = new[] { 0f, .5f, 1f },
+                                Colors = new[] { Color.Transparent, Color.FromArgb(32, Color.White), Color.Transparent }
+                            };
+                            g.FillRectangle(gloss, band);
                         }
-                        g.DrawPath(edge, shape);
-                        if (Focused && ShowFocusCues) {
-                            using (var focus = Rounded(4, 4, 364, 30, 30))
-                            using (var pen = new Pen(Color.Gold)) g.DrawPath(pen, focus);
-                        }
-                        g.DrawString(Text, font, Brushes.White, new RectangleF(0, 0, 372, 38), fmt);
                     }
-                })) e.Graphics.DrawImageUnscaled(layer, 0, 0);
+                    g.Restore(clipped);
+                    using (var edge = new Pen(Color.FromArgb(85, Color.White), 1f)) g.DrawPath(edge, shape);
+                    if (Focused && ShowFocusCues) {
+                        using (var focus = Rounded(4, 4, 364, 36, 36))
+                        using (var pen = new Pen(Color.Gold)) g.DrawPath(pen, focus);
+                    }
+                    using (var font = card.medium.Font(15))
+                    using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                    using (var shadow = new SolidBrush(Color.FromArgb(185, Color.Black))) {
+                        g.DrawString(Text, font, shadow, new RectangleF(0, 1.25f, 372, 44), fmt);
+                        g.DrawString(Text, font, Brushes.White, new RectangleF(0, 0, 372, 44), fmt);
+                    }
+                }
+                g.Restore(state);
             }
         }
 
@@ -284,6 +350,8 @@ namespace Jugendhaus {
             using (var brush = new SolidBrush(color)) {
                 float h = (float)Math.Ceiling(font.GetHeight(96) * lines) + 1;
                 var size = g.MeasureString(text ?? "", font, new SizeF(w,h), fmt);
+                using (var shadow = new SolidBrush(Color.FromArgb(150, Color.Black)))
+                    g.DrawString(text ?? "", font, shadow, new RectangleF(x, y+1.4f, w, h), fmt);
                 g.DrawString(text ?? "", font, brush, new RectangleF(x,y,w,h), fmt);
                 return Math.Min(h,size.Height);
             }

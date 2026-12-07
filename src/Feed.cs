@@ -75,6 +75,7 @@ namespace Jugendhaus {
                 var old = previous.FirstOrDefault(x => x.Url == e.Url && x.Id == e.Id);
                 if (old == null) continue;
                 e.Image = old.Image; e.Target = old.Target; e.Persons = old.Persons; e.Highlight = old.Highlight;
+                e.PersonColors = old.PersonColors;
             }
             foreach (var month in events.Where(e => e.Id > 0).GroupBy(e => new { e.Start.Year, e.Start.Month })) {
                 try {
@@ -89,7 +90,9 @@ namespace Jugendhaus {
                 token.ThrowIfCancellationRequested();
                 try {
                     var detail = await Json(Api + "calendar-event-details?postType=event&id=" + e.Id, token).ConfigureAwait(false);
-                    e.Persons = (detail["persons"] as JArray)?.Select(p => (string)p["name"]).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray();
+                    var people = (detail["persons"] as JArray)?.Where(p => !string.IsNullOrWhiteSpace((string)p["name"])).ToArray();
+                    e.Persons = people?.Select(p => (string)p["name"]).ToArray();
+                    e.PersonColors = people?.Select(p => (string)p["color"]).ToArray();
                     e.Target = (string)detail["target"];
                     string excerpt = WebUtility.HtmlDecode((string)detail["excerpt"]);
                     if (!string.IsNullOrWhiteSpace(excerpt)) e.Description = excerpt;

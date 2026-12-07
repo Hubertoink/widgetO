@@ -10,6 +10,7 @@ namespace Jugendhaus {
         public int Id;
         public string Title, Description, Url, Image, Target;
         public string[] Persons;
+        public string[] PersonColors;
         public DateTime Start, End; // Wall-clock times in Europe/Berlin; End is exclusive.
         public bool AllDay, Highlight;
 

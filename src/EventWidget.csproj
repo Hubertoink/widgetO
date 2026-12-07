@@ -6,7 +6,7 @@
     <Product>Jugendhaus Hochstätt – Veranstaltungen</Product>
     <PlatformTarget>x64</PlatformTarget>
     <LangVersion>latest</LangVersion>
-    <Version>1.2.0</Version>
+    <Version>0.1.0</Version>
     <ApplicationIcon>../assets/kalender.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
@@ -18,5 +18,6 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <EmbeddedResource Include="../assets/*.ttf;../assets/jugendhaus.png;../assets/kalender.ico" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../assets/Bildschirmhintergrund-JHHochstaett-PC.jpg" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

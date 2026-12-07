@@ -2,7 +2,7 @@
 
 Das Desktop-Widget bringt den Veranstaltungskalender des Jugendhauses Hochstätt auf die PCs im Medienraum. Jede Kachel zeigt das Eventfoto, den Titel, Datum und Uhrzeit sowie eine kurze Beschreibung. Über **Mehr erfahren** öffnet sich die Veranstaltung auf der Website.
 
-**[Windows-Paket 1.2.0 herunterladen](https://github.com/Hubertoink/widgetO/releases/download/v1.2.0/Jugendhaus-Events-Windows-x64.zip)** · [Veranstaltungen auf der Website](https://hochstaett.majo.de/veranstaltungen/)
+**[Windows-Paket 0.1 herunterladen](https://github.com/Hubertoink/widgetO/releases/download/v0.1/Jugendhaus-Events-Windows-x64.zip)** · [Veranstaltungen auf der Website](https://hochstaett.majo.de/veranstaltungen/)
 
 ![Eventkarte für „Tschau Kakao“ mit Foto, Datum, Uhrzeit und Kurzbeschreibung](Ausgabe/Vorschau.png)
 
@@ -17,8 +17,9 @@ Die laufende Version schließen. Das neue ZIP vollständig in denselben Programm
 1. Das ZIP vollständig in einen dauerhaften Ordner entpacken. Alle enthaltenen Dateien zusammenlassen. Bei einem gemeinsam verwalteten Gerät kann die IT den Ordner für Standardkonten schreibgeschützt bereitstellen.
 2. Im gewünschten Windows-Konto **Jugendhaus-Events.exe** öffnen. Beim ersten Start erscheint die Kachel unten rechts und aktiviert den Autostart für dieses Konto. Für weitere Windows-Konten die App dort ebenfalls einmal öffnen.
 3. Zum Platzieren mit der rechten Maustaste auf die Kachel klicken und den Haken bei **Position fixieren** entfernen. Die Kachel an der eingeblendeten Titelleiste verschieben. Danach **Position fixieren** erneut anklicken. Die Position bleibt nach dem Neustart erhalten.
+4. Für den Jugendhaus-Desktop per Rechtsklick auf das Kalendersymbol oder die Kachel **Setze Hintergrund** aktivieren. Das Widget setzt das mitgelieferte Bild auf allen Monitoren und stellt es bei jedem Widget-Start wieder her, falls der Hintergrund zwischenzeitlich geändert wurde. Der Haken gilt für das aktuelle Windows-Konto. Erneutes Anklicken beendet die Startprüfung und lässt das aktuell angezeigte Bild stehen.
 
-**Mehr erfahren** öffnet die Veranstaltung im Standardbrowser. Per Rechtsklick auf die Kachel lassen sich die Daten sofort aktualisieren und der Autostart umschalten. **Beenden** steht ausschließlich im Rechtsklickmenü des goldenen Kalendersymbols neben der Windows-Uhr. Das Symbol kann unter dem Pfeil für ausgeblendete Symbole liegen. Ein Doppelklick auf das Symbol holt die Kachel nach vorne. Die Fixierung schützt vor versehentlichem Verschieben. Andere Programme können die Kachel überdecken. Als normales Windows-Fenster kann sie durch „Desktop anzeigen“ vorübergehend ausgeblendet werden.
+**Mehr erfahren** öffnet die Veranstaltung im Standardbrowser. Per Rechtsklick auf die Kachel lassen sich die Daten sofort aktualisieren und der Autostart umschalten. **Beenden** steht ausschließlich im Rechtsklickmenü des goldenen Kalendersymbols neben der Windows-Uhr. Das Symbol kann unter dem Pfeil für ausgeblendete Symbole liegen. Ein Doppelklick auf das Symbol holt die Kachel nach vorne. Die Fixierung schützt vor versehentlichem Verschieben. Andere Programme können die Kachel überdecken. Mit **Windows-Taste + D** erscheint die Kachel auf dem Desktop. Beim Zurückwechseln können die geöffneten Fenster sie wieder überdecken.
 
 ## Voraussetzungen und Entfernen
 
